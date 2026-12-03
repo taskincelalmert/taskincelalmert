@@ -8,6 +8,7 @@ import html
 import json
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -28,8 +29,17 @@ def fetch_year(year):
     url = (f"https://github.com/users/{USERNAME}/contributions"
            f"?from={year}-01-01&to={year}-12-31")
     req = urllib.request.Request(url, headers={"User-Agent": f"{USERNAME}-readme-chart"})
-    with urllib.request.urlopen(req) as resp:
-        page = resp.read().decode("utf-8")
+    for attempt in range(1, 4):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                page = resp.read().decode("utf-8")
+            break
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as e:
+            transient = not isinstance(e, urllib.error.HTTPError) or e.code >= 500
+            if not transient or attempt == 3:
+                raise
+            print(f"warning: fetching {year} failed ({e}), retrying in {attempt * 10}s", file=sys.stderr)
+            time.sleep(attempt * 10)
 
     ids = {cell_id: date for date, cell_id in DAY_RE.findall(page)}
     days = {}
